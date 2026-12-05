@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">自动连点器</string>
+    <string name="app_subtitle">免 Root · 无障碍 / Root / ADB 三引擎</string>
+
+    <!-- ==== 权限引导文案（SPEC 6 要求的 key） ==== -->
+    <string name="guide_overlay">悬浮窗权限：用于在屏幕上显示连点控制面板。请到系统设置的「显示在其他应用上层」中允许「自动连点器」，否则看不到悬浮控制条。</string>
+    <string name="guide_accessibility">无障碍服务：用于模拟点击、长按与滑动手势。请到「设置 → 无障碍 → 已下载的服务」中开启「自动连点器」，开启后即可点击，无需 Root。</string>
+    <string name="guide_root">Root 权限：需要设备已获取 Root 并已授权 su。本模式通过 su 执行 input 命令模拟点击，适合已 Root 的设备；未 Root 请改用无障碍模式。</string>
+    <string name="guide_adb">ADB 调试：先在电脑执行 adb tcpip 5555，让手机 adbd 监听端口；再导入电脑上的 adbkey 私钥；最后连接 127.0.0.1:5555（或局域网 IP）。</string>
+    <string name="guide_notification">通知权限：前台服务会常驻通知，避免连点运行时被系统回收。请到系统设置中允许「自动连点器」发送通知。</string>
+
+    <!-- ==== 主界面 ==== -->
+    <string name="section_permissions">权限与引擎状态</string>
+    <string name="perm_accessibility">无障碍服务</string>
+    <string name="perm_root">Root 权限</string>
+    <string name="perm_adb">ADB 调试</string>
+    <string name="state_checking">检测中…</string>
+    <string name="state_enabled">已开启</string>
+    <string name="state_disabled">未开启</string>
+    <string name="state_error">异常</string>
+    <string name="state_connected">已连接</string>
+
+    <string name="section_engine">执行引擎</string>
+    <string name="engine_accessibility">无障碍</string>
+    <string name="engine_root">Root</string>
+    <string name="engine_adb">ADB</string>
+
+    <string name="section_params">点击参数</string>
+    <string name="param_interval">点击间隔</string>
+    <string name="param_duration">按压时长</string>
+    <string name="param_offset">随机偏移</string>
+    <string name="param_loop">循环次数（0=无限）</string>
+    <string name="value_interval_default">100 ms</string>
+    <string name="value_duration_default">60 ms</string>
+    <string name="value_offset_default">0 px</string>
+    <string name="value_loop_default">0</string>
+    <string name="switch_vibrate">点击震动</string>
+    <string name="switch_keep_screen">保持屏幕常亮</string>
+
+    <string name="section_actions">点击点位</string>
+    <string name="btn_add_point">＋ 添加点位</string>
+    <string name="empty_actions_hint">还没有点位，点「添加点位」后在屏幕上落点</string>
+
+    <string name="stats_default">已点击 0 次 · 运行 0:00</string>
+    <string name="last_event_ready">就绪</string>
+
+    <string name="btn_start">开始连点</string>
+    <string name="btn_overlay">悬浮窗</string>
+    <string name="section_groups">点位集合</string>
+    <string name="btn_create_group">＋ 打包集合</string>
+    <string name="empty_groups_hint">还没有集合。勾选几个点位后点「打包集合」，下次直接点集合即可运行</string>
+    <string name="group_run">运行</string>
+    <string name="group_running">运行中</string>
+    <string name="group_dialog_title">打包为点位集合</string>
+    <string name="group_name_hint">集合名称</string>
+    <string name="group_select_hint">勾选要加入集合的点位</string>
+    <string name="btn_stop">停止</string>
+    <string name="btn_pause">暂停</string>
+    <string name="btn_resume">继续</string>
+
+    <!-- ==== 悬浮面板 ==== -->
+    <string name="panel_title">自动连点器</string>
+    <string name="panel_state_stopped">已停止</string>
+    <string name="panel_state_running">运行中</string>
+    <string name="panel_state_paused">已暂停</string>
+    <string name="panel_count_default">0 次</string>
+    <string name="index_default">1</string>
+
+    <!-- ==== 点位编辑 ==== -->
+    <string name="editor_hint">轻点屏幕落点 · 拖动圆点移动 · 双击圆点删除</string>
+    <string name="btn_done">完成</string>
+    <string name="btn_clear_all">清空全部</string>
+    <string name="btn_cancel">取消</string>
+
+    <!-- ==== 点位编辑对话框 ==== -->
+    <string name="dlg_title">编辑点位</string>
+    <string name="dlg_coords">坐标 (0, 0)</string>
+    <string name="hint_point_label">备注（可选）</string>
+    <string name="hint_point_duration">按住时长 ms</string>
+    <string name="hint_point_delay">动作后延迟 ms</string>
+    <string name="btn_pick_point">重新选点</string>
+    <string name="btn_save_point">保存</string>
+    <string name="btn_cancel_point">取消</string>
+
+    <!-- ==== ADB 连接对话框 ==== -->
+    <string name="adb_dialog_title">连接 ADB（adb tcpip 5555）</string>
+    <string name="hint_adb_host">主机</string>
+    <string name="hint_adb_port">端口</string>
+    <string name="value_adb_host_default">127.0.0.1</string>
+    <string name="value_adb_port_default">5555</string>
+    <string name="adb_key_state_default">未导入 adbkey</string>
+    <string name="btn_import_key">导入 adbkey</string>
+    <string name="btn_adb_connect">连接</string>
+    <string name="btn_adb_close">关闭</string>
+    <string name="adb_hint">1) 手机开启开发者选项与无线调试 / USB 调试；2) 电脑执行 adb tcpip 5555；3) 把电脑上的 adbkey 私钥导入；4) 连接 127.0.0.1:5555。</string>
+
+    <!-- ==== 无障碍描述 ==== -->
+    <string name="desc_add">添加点位</string>
+    <string name="desc_edit">编辑点位</string>
+    <string name="desc_delete">删除点位</string>
+    <string name="desc_play">开始</string>
+    <string name="desc_pause">暂停</string>
+    <string name="desc_stop">停止</string>
+    <string name="desc_settings">设置</string>
+    <string name="desc_close">关闭</string>
+    <string name="desc_drag">拖动</string>
+    <string name="desc_panel">悬浮窗</string>
+
+    <!-- ==== 无障碍服务配置 ==== -->
+    <string name="accessibility_service_description">开启后可在本机模拟点击、长按与滑动手势，用于「自动连点器」的自动点击；并用于监听音量键实现「连按 4 下音量键强制关闭」的卡死急救功能。所有操作仅在本机执行，不联网、不上传任何数据。</string>
+    <string name="section_emergency">卡死急救</string>
+    <string name="emergency_title">连按 4 下音量键强制关闭</string>
+    <string name="emergency_desc">App 卡死时，在 1.5 秒内连续按 4 下音量键（音量+ 或音量- 均可），会立即强杀本应用全部进程。需保持无障碍服务开启。</string>
+    <string name="emergency_hint">触发后不会保存任何状态，下次打开需重新开始连点。</string>
+</resources>

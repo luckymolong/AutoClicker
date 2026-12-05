@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 蓝色圆角方块底板 -->
+    <path
+        android:fillColor="@color/primary"
+        android:pathData="M5,0 H19 C21.76,0 24,2.24 24,5 V19 C24,21.76 21.76,24 19,24 H5 C2.24,24 0,21.76 0,19 V5 C0,2.24 2.24,0 5,0 Z" />
+    <path
+        android:fillColor="@color/primary_dark"
+        android:fillAlpha="0.45"
+        android:pathData="M12,24 H19 C21.76,24 24,21.76 24,19 V12 H12 Z" />
+</vector>

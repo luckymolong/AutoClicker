@@ -1,0 +1,36 @@
+# ---- Gradle / Android 构建产物 ----
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+local.properties
+
+# ---- 签名密钥与私钥（绝不入库）----
+keystore/
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+adbkey
+adbkey.pub
+
+# ---- 本地运行日志 ----
+logs/
+*.log
+
+# ---- IDE / 系统 ----
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ---- 保留：仓库内需要的脚本与资源 ----
+!tools/*.ps1
+!docs/*.md
+!gradle/wrapper/gradle-wrapper.jar

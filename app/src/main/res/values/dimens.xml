@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 间距 -->
+    <dimen name="space_page">16dp</dimen>
+    <dimen name="space_card">16dp</dimen>
+    <dimen name="space_card_gap">16dp</dimen>
+    <dimen name="space_row">8dp</dimen>
+    <dimen name="space_small">4dp</dimen>
+    <dimen name="scroll_bottom_padding">140dp</dimen>
+
+    <!-- 圆角 / 描边 -->
+    <dimen name="corner_card">20dp</dimen>
+    <dimen name="corner_item">14dp</dimen>
+    <dimen name="corner_button">18dp</dimen>
+    <dimen name="corner_small">12dp</dimen>
+    <dimen name="stroke_card">1dp</dimen>
+
+    <!-- 尺寸 -->
+    <dimen name="size_dot">10dp</dimen>
+    <dimen name="size_icon">24dp</dimen>
+    <dimen name="size_icon_small">20dp</dimen>
+    <dimen name="size_item_icon">32dp</dimen>
+    <dimen name="size_badge">28dp</dimen>
+    <dimen name="size_panel_button">44dp</dimen>
+    <dimen name="size_panel_touch">36dp</dimen>
+    <dimen name="height_button">56dp</dimen>
+    <dimen name="height_button_small">36dp</dimen>
+    <dimen name="height_bottom_bar">88dp</dimen>
+    <dimen name="item_min_height">64dp</dimen>
+    <dimen name="panel_min_width">204dp</dimen>
+</resources>

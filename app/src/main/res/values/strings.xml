@@ -113,4 +113,21 @@
     <string name="emergency_title">连按 4 下音量键强制关闭</string>
     <string name="emergency_desc">App 卡死时，在 1.5 秒内连续按 4 下音量键（音量+ 或音量- 均可），会立即强杀本应用全部进程。需保持无障碍服务开启。</string>
     <string name="emergency_hint">触发后不会保存任何状态，下次打开需重新开始连点。</string>
+    <string name="wireless_title">无线调试配对</string>
+    <string name="wireless_hint">手机开启「开发者选项 → 无线调试」，点「使用配对码配对设备」，把弹窗里的 IP、配对端口和 6 位配对码填到这里。配对成功后会自动连接。</string>
+    <string name="wireless_ip_hint">手机 IP</string>
+    <string name="wireless_pair_port_hint">配对端口</string>
+    <string name="wireless_code_hint">配对码</string>
+    <string name="wireless_connect_port_hint">连接端口</string>
+    <string name="wireless_status_idle">配对后会记住这台手机，下次只需填 IP 和连接端口即可直接连接。</string>
+    <string name="wireless_btn_pair">配对并连接</string>
+    <string name="wireless_btn_close">关闭</string>
+    <string name="wireless_pairing">正在配对…</string>
+    <string name="wireless_pair_ok">配对成功，正在连接…</string>
+    <string name="wireless_pair_fail">配对失败：</string>
+    <string name="wireless_connect_ok">无线连接成功</string>
+    <string name="wireless_connect_fail">连接失败：</string>
+    <string name="wireless_no_connect_port">请填写「无线调试」主页显示的连接端口</string>
+    <string name="wireless_keep_awake">请保持手机屏幕常亮、与手机在同一 Wi-Fi，并关闭「USB 调试（安全设置）」类限制</string>
+    <string name="wireless_adb_row">无线调试</string>
 </resources>

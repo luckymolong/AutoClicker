@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 <#
 .SYNOPSIS
-    构建「自动连点器」Release APK，并把产物复制到 dist\自动连点器-v1.2.0.apk。
+    构建「自动连点器」Release APK，并把产物复制到 dist\自动连点器-v1.3.0.apk。
 
 .DESCRIPTION
     1) 定位 JDK 17（默认使用 Eclipse Adoptium jdk-17.0.21.9-hotspot）；
     2) 在项目根目录执行 gradlew.bat :app:assembleRelease --console=plain；
     3) 把 app\build\outputs\apk\release\app-release.apk 复制为
-       dist\自动连点器-v1.2.0.apk。
+       dist\自动连点器-v1.3.0.apk。
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File tools\build-apk.ps1
@@ -25,7 +25,7 @@ $Gradlew      = Join-Path $ProjectRoot 'gradlew.bat'
 $ReleaseApk   = Join-Path $ProjectRoot 'app\build\outputs\apk\release\app-release.apk'
 $DebugApk     = Join-Path $ProjectRoot 'app\build\outputs\apk\debug\app-debug.apk'
 $DistDir      = Join-Path $ProjectRoot 'dist'
-$DistApk      = Join-Path $DistDir '自动连点器-v1.2.0.apk'
+$DistApk      = Join-Path $DistDir '自动连点器-v1.3.0.apk'
 $DefaultJdk   = 'C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot'
 
 function Find-JdkHome {

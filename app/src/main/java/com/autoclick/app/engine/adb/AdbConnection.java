@@ -1,5 +1,10 @@
 package com.autoclick.app.engine.adb;
 
+import android.util.Log;
+
+import com.autoclick.app.engine.adb.pairing.AdbIdentity;
+import com.autoclick.app.engine.adb.pairing.AdbTlsTransport;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.Closeable;
@@ -66,8 +71,13 @@ public class AdbConnection implements Closeable {
     private final AtomicInteger nextStreamId = new AtomicInteger(1);
 
     private volatile Socket socket;
+    /** TLS 升级后的加密套接字（无线调试通道）；未升级时为 null */
+    private volatile Socket transportSocket;
     private volatile InputStream input;
     private volatile OutputStream output;
+    /** 本机 ADB 身份（TLS 客户端证书）；为 null 时无法走无线调试 TLS 通道 */
+    private volatile AdbIdentity identity;
+    private volatile AdbTlsTransport tlsTransport;
     private volatile Thread readerThread;
     private volatile boolean connected;
     private volatile String closeReason = "";
@@ -75,6 +85,17 @@ public class AdbConnection implements Closeable {
     private volatile AdbStream shellStream;
 
     public AdbConnection() {
+    }
+
+    /** 设置本机 ADB 身份，用于无线调试（TLS 通道）连接。 */
+    public void setIdentity(AdbIdentity identity) {
+        this.identity = identity;
+    }
+
+    /** 本次连接是否已升级为 TLS 通道（无线调试）。 */
+    public boolean isTlsActive() {
+        AdbTlsTransport tls = tlsTransport;
+        return tls != null && tls.isActive();
     }
 
     // ------------------------------------------------------------------ 连接管理
@@ -92,11 +113,25 @@ public class AdbConnection implements Closeable {
      */
     public void connect(String host, int port, PrivateKey key,
                         int connectTimeoutMs, int handshakeTimeoutMs) throws IOException {
+        connect(host, port, key, connectTimeoutMs, handshakeTimeoutMs, null);
+    }
+
+    /**
+     * 建立连接并完成握手；{@code identity} 非空时允许走 STLS（无线调试 TLS 通道）。
+     *
+     * <p>当 adbd 回复 {@code A_STLS} 时：先回包确认，再在同一 socket 上做 TLS 1.3 握手，
+     * 之后重新发送 CNXN 并继续认证。这对应 Android 11+「无线调试」的端口。</p>
+     */
+    public void connect(String host, int port, PrivateKey key,
+                        int connectTimeoutMs, int handshakeTimeoutMs,
+                        AdbIdentity identity) throws IOException {
         synchronized (stateLock) {
             if (connected) {
                 return;
             }
             releaseSocket("准备重新连接");
+            this.identity = identity;
+            this.tlsTransport = null;
             Socket sock = new Socket();
             try {
                 sock.setTcpNoDelay(true);
@@ -104,6 +139,7 @@ public class AdbConnection implements Closeable {
                 sock.setSoTimeout(Math.max(1000, handshakeTimeoutMs));
                 synchronized (writeLock) {
                     socket = sock;
+                    transportSocket = sock;
                     output = new BufferedOutputStream(sock.getOutputStream(), 16 * 1024);
                     input = new BufferedInputStream(sock.getInputStream(), 16 * 1024);
                 }
@@ -182,8 +218,14 @@ public class AdbConnection implements Closeable {
     private void releaseSocketLocked(String reason) {
         closeReason = reason == null ? "" : reason;
         connected = false;
+        AdbTlsTransport tls = tlsTransport;
+        tlsTransport = null;
+        if (tls != null) {
+            tls.closeQuietly();
+        }
         Socket sock = socket;
         socket = null;
+        transportSocket = null;
         synchronized (writeLock) {
             output = null;
             input = null;
@@ -222,7 +264,11 @@ public class AdbConnection implements Closeable {
                 return;
             }
             if (packet.getCommand() == AdbPacket.A_STLS) {
-                throw new IOException("设备要求 ADB TLS 加密通道，当前版本仅支持经典 RSA 认证（请使用 adb tcpip 5555 并保留经典认证）");
+                // 无线调试端口要求 TLS：回包确认 → TLS 握手。
+                // 注意：握手成功后由设备侧先发 CNXN（AOSP: "Waiting for CNXN packet..."），
+                // 客户端不能重发 CNXN，因此这里只是继续读下一包。
+                upgradeToTls(packet.getArg0(), deadline);
+                continue;
             }
             if (packet.getCommand() != AdbPacket.A_AUTH) {
                 throw new IOException("ADB 握手阶段收到意外报文：" + packet);
@@ -252,6 +298,32 @@ public class AdbConnection implements Closeable {
                 throw new AdbAuthException(AUTH_REJECTED_MESSAGE);
             }
         }
+    }
+
+    /** 回应 STLS 并在同一 socket 上升级为 TLS（无线调试）。 */
+    private void upgradeToTls(int peerVersion, long deadline) throws IOException {
+        AdbIdentity id = identity;
+        if (id == null) {
+            throw new IOException("设备要求 TLS 加密通道（无线调试），但未启用本机身份；"
+                    + "请先通过「无线调试配对」连接");
+        }
+        Socket raw = socket;
+        if (raw == null) {
+            throw new IOException("ADB 连接已关闭");
+        }
+        // 回包确认：arg0 为双方协商的 STLS 版本
+        sendPacket(AdbPacket.A_STLS, peerVersion == 0 ? A_VERSION : peerVersion, 0, null);
+        int timeout = (int) Math.max(3000L, Math.min(deadline - System.currentTimeMillis(),
+                30000L));
+        AdbTlsTransport tls = new AdbTlsTransport(id);
+        tls.upgrade(raw, "127.0.0.1", 0, timeout);
+        synchronized (writeLock) {
+            tlsTransport = tls;
+            transportSocket = raw;
+            input = new BufferedInputStream(tls.getInputStream(), 16 * 1024);
+            output = new BufferedOutputStream(tls.getOutputStream(), 16 * 1024);
+        }
+        Log.i("AutoClickerAdb", "protocol upgraded to " + tls.getProtocol());
     }
 
     private static byte[] signToken(PrivateKey key, byte[] token) throws IOException {
@@ -308,7 +380,7 @@ public class AdbConnection implements Closeable {
         int position = offset;
         while (remaining > 0) {
             if (deadline > 0) {
-                Socket sock = socket;
+                Socket sock = transportSocket != null ? transportSocket : socket;
                 if (sock == null) {
                     throw new IOException("ADB 连接已关闭");
                 }

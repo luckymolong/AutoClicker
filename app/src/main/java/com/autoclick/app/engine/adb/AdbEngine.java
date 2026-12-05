@@ -3,6 +3,8 @@ package com.autoclick.app.engine.adb;
 import android.content.Context;
 
 import com.autoclick.app.engine.ClickEngine;
+import com.autoclick.app.engine.adb.pairing.AdbIdentity;
+import com.autoclick.app.engine.adb.pairing.WirelessPairingClient;
 import com.autoclick.app.model.ClickAction;
 import com.autoclick.app.util.Randomizer;
 
@@ -66,6 +68,10 @@ public class AdbEngine implements ClickEngine {
     private volatile int port = 0;
     private volatile PrivateKey cachedKey;
     private volatile long cachedKeyModified = -1L;
+    /** 本机 ADB 身份（无线调试配对 + TLS 客户端证书） */
+    private volatile AdbIdentity identity;
+    /** 是否通过无线调试（TLS 通道）连接 */
+    private volatile boolean wireless;
 
     public AdbEngine(Context context) {
         this(context, null);
@@ -79,6 +85,66 @@ public class AdbEngine implements ClickEngine {
     private AdbEngine(Context context, File keyFile) {
         this.context = context;
         this.explicitKeyFile = keyFile;
+        if (context != null) {
+            this.identity = new AdbIdentity(context);
+        }
+    }
+
+    /** 本机 ADB 身份（首次使用时自动生成 RSA-2048 密钥）。 */
+    public AdbIdentity getIdentity() {
+        return identity;
+    }
+
+    /** 本次连接是否走无线调试 TLS 通道。 */
+    public boolean isWireless() {
+        return wireless;
+    }
+
+    /**
+     * 无线调试配对（阻塞，需在工作线程调用）。
+     *
+     * <p>配对成功后手机会把本机公钥写入已授权列表；随后用
+     * {@link #connectWireless(String, int)} 连接无线调试端口即可。</p>
+     *
+     * @param host        手机 IP
+     * @param pairingPort 「使用配对码配对设备」弹窗显示的端口
+     * @param pairingCode 配对码
+     * @return 成功返回 true；失败返回 false 并设置 lastError
+     */
+    public boolean pairWireless(String host, int pairingPort, String pairingCode) {
+        if (identity == null) {
+            lastError = "无线调试需要应用上下文，当前引擎不可用";
+            return false;
+        }
+        WirelessPairingClient client = new WirelessPairingClient(context, identity);
+        try {
+            client.pair(host, pairingPort, pairingCode);
+            lastError = "";
+            return true;
+        } catch (IOException e) {
+            lastError = e.getMessage() == null ? "无线配对失败" : e.getMessage();
+            return false;
+        } catch (RuntimeException e) {
+            lastError = "无线配对异常：" + e.getMessage();
+            return false;
+        }
+    }
+
+    /**
+     * 连接无线调试端口（TLS 通道，阻塞，需在工作线程调用）。
+     *
+     * @param host 手机 IP
+     * @param port 无线调试页面显示的端口（不是配对端口）
+     */
+    public boolean connectWireless(String host, int port) {
+        wireless = true;
+        try {
+            return connectInternal(host, port, identity);
+        } finally {
+            if (!isConnected()) {
+                wireless = false;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ ClickEngine
@@ -101,7 +167,7 @@ public class AdbEngine implements ClickEngine {
     @Override
     public String statusText(Context context) {
         if (isConnected()) {
-            return "已连接 " + host + ":" + port;
+            return (wireless ? "无线已连接 " : "已连接 ") + host + ":" + port;
         }
         String error = lastError;
         if (error != null && !error.isEmpty()) {
@@ -158,6 +224,7 @@ public class AdbEngine implements ClickEngine {
 
     @Override
     public void release() {
+        wireless = false;
         disconnect();
     }
 
@@ -169,6 +236,11 @@ public class AdbEngine implements ClickEngine {
      * @return 握手成功返回 true（常驻 shell 打开失败时仍返回 true，命令走一次性回退）
      */
     public boolean connect(String host, int port) {
+        wireless = false;
+        return connectInternal(host, port, null);
+    }
+
+    private boolean connectInternal(String host, int port, AdbIdentity tlsIdentity) {
         String targetHost = host == null ? "" : host.trim();
         if (targetHost.isEmpty()) {
             lastError = "ADB 主机地址为空";
@@ -180,7 +252,9 @@ public class AdbEngine implements ClickEngine {
         }
         PrivateKey key = loadKey();
         if (key == null) {
-            lastError = "未导入 adbkey，请先导入电脑上的 adbkey 私钥（~/.android/adbkey）";
+            lastError = tlsIdentity != null
+                    ? "本机 ADB 身份不可用，请重试无线配对"
+                    : "未导入 adbkey，请先导入电脑上的 adbkey 私钥（~/.android/adbkey）";
             return false;
         }
         try {
@@ -193,7 +267,8 @@ public class AdbEngine implements ClickEngine {
             disconnectLocked();
             AdbConnection conn = new AdbConnection();
             try {
-                conn.connect(targetHost, port, key, CONNECT_TIMEOUT_MS, HANDSHAKE_TIMEOUT_MS);
+                conn.connect(targetHost, port, key, CONNECT_TIMEOUT_MS, HANDSHAKE_TIMEOUT_MS,
+                        tlsIdentity);
             } catch (AdbAuthException e) {
                 String message = e.getMessage();
                 lastError = message == null || message.isEmpty() ? AUTH_REJECTED_MESSAGE : message;

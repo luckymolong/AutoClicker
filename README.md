@@ -7,7 +7,7 @@
 | --- | --- |
 | 应用名 | 自动连点器 |
 | 包名 / namespace | `com.autoclick.app` |
-| 版本 | 1.2.0（versionCode 6） |
+| 版本 | 1.3.0（versionCode 7） |
 | 最低系统 | Android 8.0（API 26） |
 | 目标系统 | Android 16（API 36，targetSdk 36） |
 | 技术栈 | Java 17 + AndroidX + Material 3，无 Kotlin |

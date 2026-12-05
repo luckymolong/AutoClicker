@@ -14,7 +14,9 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -858,6 +860,25 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
         view.findViewById(R.id.btn_adb_close).setOnClickListener(v -> {
             if (adbDialog != null) adbDialog.dismiss();
         });
+        // 「无线调试」入口：配对码方式，无需电脑
+        ((MaterialButton) view.findViewById(R.id.btn_adb_connect)).setText("USB/TCP 连接");
+        if (view.findViewById(R.id.btn_import_key) instanceof MaterialButton) {
+            ((MaterialButton) view.findViewById(R.id.btn_import_key)).setText("导入 adbkey");
+        }
+        MaterialButton wirelessButton = new MaterialButton(this);
+        wirelessButton.setText(R.string.wireless_adb_row);
+        wirelessButton.setAllCaps(false);
+        ViewGroup parent = (ViewGroup) view;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Utils.dp(this, 8);
+        wirelessButton.setLayoutParams(lp);
+        wirelessButton.setOnClickListener(v -> {
+            if (adbDialog != null) adbDialog.dismiss();
+            showWirelessDialog();
+        });
+        parent.addView(wirelessButton);
         adbDialog = new MaterialAlertDialogBuilder(this).setView(view).create();
         adbDialog.show();
     }
@@ -898,6 +919,115 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
                         : "ADB 连接失败：" + (adb.getLastError() == null ? "未知错误" : adb.getLastError()));
             });
         }, "adb-connect").start();
+    }
+
+    // ------------------------------------------------------------------ 无线调试配对
+
+    /** 无线调试配对对话框：填 IP / 配对端口 / 配对码 / 连接端口，一键配对并连接。 */
+    private void showWirelessDialog() {
+        View view = getLayoutInflater().inflate(R.layout.dialog_wireless_pair, null);
+        final EditText ipEdit = view.findViewById(R.id.et_wireless_ip);
+        final EditText pairPortEdit = view.findViewById(R.id.et_wireless_pair_port);
+        final EditText codeEdit = view.findViewById(R.id.et_wireless_code);
+        final EditText connectPortEdit = view.findViewById(R.id.et_wireless_connect_port);
+        final TextView statusView = view.findViewById(R.id.txt_wireless_status);
+        final MaterialButton pairButton = view.findViewById(R.id.btn_wireless_pair_connect);
+
+        ipEdit.setText(profile.adbHost);
+        pairPortEdit.setText("");
+        codeEdit.setText("");
+        connectPortEdit.setText(String.valueOf(profile.adbPort));
+
+        final AlertDialog dialog = new MaterialAlertDialogBuilder(this).setView(view).create();
+        view.findViewById(R.id.btn_wireless_close).setOnClickListener(v -> dialog.dismiss());
+
+        pairButton.setOnClickListener(v -> {
+            final String host = ipEdit.getText() == null ? "" : ipEdit.getText().toString().trim();
+            final String code = codeEdit.getText() == null ? "" : codeEdit.getText().toString().trim();
+            final int pairPort = parseIntOr(pairPortEdit, 0);
+            final int connectPort = parseIntOr(connectPortEdit, 0);
+            if (host.isEmpty()) {
+                Utils.toast(this, "请填写手机 IP");
+                return;
+            }
+            if (pairPort <= 0) {
+                Utils.toast(this, "请填写配对端口（配对弹窗里显示的端口）");
+                return;
+            }
+            if (code.length() != 6) {
+                Utils.toast(this, "配对码应为 6 位数字");
+                return;
+            }
+            if (connectPort <= 0) {
+                Utils.toast(this, getString(R.string.wireless_no_connect_port));
+                return;
+            }
+            pairButton.setEnabled(false);
+            statusView.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+            statusView.setText(R.string.wireless_pairing);
+            new Thread(() -> {
+                AdbEngine engine = EngineManager.get(MainActivity.this).adb();
+                boolean paired;
+                try {
+                    paired = engine.pairWireless(host, pairPort, code);
+                } catch (Exception e) {
+                    paired = false;
+                }
+                final boolean pairedOk = paired;
+                final String pairError = engine.getLastError();
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!pairedOk) {
+                        pairButton.setEnabled(true);
+                        statusView.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.danger));
+                        statusView.setText(getString(R.string.wireless_pair_fail)
+                                + (pairError == null || pairError.isEmpty() ? "未知错误" : pairError));
+                        return;
+                    }
+                    statusView.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.success));
+                    statusView.setText(R.string.wireless_pair_ok);
+                    profile.adbHost = host;
+                    profile.adbPort = connectPort;
+                    saveProfileFromUi();
+                    new Thread(() -> {
+                        boolean connected;
+                        try {
+                            connected = engine.connectWireless(host, connectPort);
+                        } catch (Exception e) {
+                            connected = false;
+                        }
+                        final boolean ok = connected;
+                        final String error = engine.getLastError();
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            pairButton.setEnabled(true);
+                            refreshStatus();
+                            if (ok) {
+                                statusView.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.success));
+                                statusView.setText(getString(R.string.wireless_connect_ok)
+                                        + " " + host + ":" + connectPort);
+                                Utils.toast(MainActivity.this, getString(R.string.wireless_connect_ok));
+                                dialog.dismiss();
+                            } else {
+                                statusView.setTextColor(ContextCompat.getColor(MainActivity.this, R.color.danger));
+                                statusView.setText(getString(R.string.wireless_connect_fail)
+                                        + (error == null || error.isEmpty() ? "未知错误" : error));
+                            }
+                        });
+                    }, "adb-wireless-connect").start();
+                });
+            }, "adb-wireless-pair").start();
+        });
+        dialog.show();
+    }
+
+    private static int parseIntOr(EditText editText, int fallback) {
+        try {
+            String text = editText.getText() == null ? "" : editText.getText().toString().trim();
+            return text.isEmpty() ? fallback : Integer.parseInt(text);
+        } catch (Exception e) {
+            return fallback;
+        }
     }
 
     // ------------------------------------------------------------------ 点位编辑对话框

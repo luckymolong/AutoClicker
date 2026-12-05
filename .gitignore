@@ -34,3 +34,4 @@ Thumbs.db
 !tools/*.ps1
 !docs/*.md
 !gradle/wrapper/gradle-wrapper.jar
+.aosp_ref/

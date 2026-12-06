@@ -5,6 +5,8 @@ import android.content.Context;
 import com.autoclick.app.engine.ClickEngine;
 import com.autoclick.app.engine.adb.pairing.AdbIdentity;
 import com.autoclick.app.engine.adb.pairing.WirelessPairingClient;
+import com.autoclick.app.engine.adb.shizuku.ShizukuShell;
+import com.autoclick.app.engine.adb.shizuku.ShizukuUtil;
 import com.autoclick.app.model.ClickAction;
 import com.autoclick.app.util.Randomizer;
 
@@ -72,6 +74,8 @@ public class AdbEngine implements ClickEngine {
     private volatile AdbIdentity identity;
     /** 是否通过无线调试（TLS 通道）连接 */
     private volatile boolean wireless;
+    /** Shizuku 用户服务通道（优先于自实现配对通道） */
+    private final ShizukuShell shizukuShell;
 
     public AdbEngine(Context context) {
         this(context, null);
@@ -87,6 +91,9 @@ public class AdbEngine implements ClickEngine {
         this.explicitKeyFile = keyFile;
         if (context != null) {
             this.identity = new AdbIdentity(context);
+            this.shizukuShell = new ShizukuShell(context);
+        } else {
+            this.shizukuShell = new ShizukuShell(null);
         }
     }
 
@@ -147,6 +154,63 @@ public class AdbEngine implements ClickEngine {
         }
     }
 
+    // ------------------------------------------------------------------ Shizuku
+
+    /** Shizuku 是否已授权可用（当前 ADB 授权的主通道）。 */
+    public boolean isShizukuReady() {
+        return ShizukuUtil.isReady();
+    }
+
+    public ShizukuUtil.State getShizukuState() {
+        return ShizukuUtil.getState();
+    }
+
+    public String getShizukuStatusText() {
+        return ShizukuUtil.statusText();
+    }
+
+    /** 申请 Shizuku 权限（结果通过 Shizuku 的权限回调通知）。 */
+    public boolean requestShizukuPermission() {
+        return ShizukuUtil.requestPermission();
+    }
+
+    /** 诊断：向 Shizuku 用户服务下发一条命令（工作线程调用）。 */
+    public boolean execShizukuDiagnostic(String command) {
+        if (!isShizukuReady()) return false;
+        shizukuShell.ensureBound();
+        return shizukuShell.exec(command);
+    }
+
+    /** 释放 Shizuku 用户服务通道。 */
+    public void releaseShizuku() {
+        shizukuShell.unbind();
+    }
+
+    /**
+     * 准备 Shizuku 通道（在连点开始前的工作线程调用）。
+     *
+     * <p>{@code Shizuku.bindUserService} 是异步的，这里会等待绑定完成，
+     * 避免第一轮点击在通道未就绪时丢失。</p>
+     *
+     * @return 通道已就绪返回 true
+     */
+    public boolean prepareShizukuChannel(long timeoutMs) {
+        if (!isShizukuReady()) {
+            return false;
+        }
+        try {
+            return shizukuShell.ensureBoundBlocking(timeoutMs);
+        } catch (Throwable t) {
+            lastError = "准备 Shizuku 通道失败：" + t.getMessage();
+            return false;
+        }
+    }
+
+    /** Shizuku 用户服务通道是否已建立。 */
+    public boolean isShizukuChannelBound() {
+        return shizukuShell.isBound();
+    }
+
     // ------------------------------------------------------------------ ClickEngine
 
     @Override
@@ -161,11 +225,14 @@ public class AdbEngine implements ClickEngine {
 
     @Override
     public boolean isAvailable(Context context) {
-        return isConnected();
+        return isShizukuReady() || isConnected();
     }
 
     @Override
     public String statusText(Context context) {
+        if (isShizukuReady()) {
+            return "Shizuku 已授权（ADB 权限）";
+        }
         if (isConnected()) {
             return (wireless ? "无线已连接 " : "已连接 ") + host + ":" + port;
         }
@@ -195,6 +262,17 @@ public class AdbEngine implements ClickEngine {
         if (command == null) {
             // TYPE_WAIT：由调度器负责等待，这里直接成功
             return true;
+        }
+        // 分支：Shizuku（ADB 级权限代理）
+        if (isShizukuReady()) {
+            if (!shizukuShell.isBound()) {
+                shizukuShell.ensureBound();
+            }
+            if (shizukuShell.exec(command)) {
+                return true;
+            }
+            lastError = "Shizuku 执行失败：" + shizukuShell.getLastError();
+            return false;
         }
         AdbConnection conn = connection;
         if (conn == null) {

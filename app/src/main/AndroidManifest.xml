@@ -62,5 +62,20 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+        <!-- Shizuku 用户服务：由 Shizuku 以 ADB UID 启动，在其中执行 input 命令 -->
+        <service
+            android:name=".engine.adb.shizuku.ShizukuUserService"
+            android:exported="false"
+            android:enabled="true" />
+
+        <!-- Shizuku 权限代理：让 Shizuku 能把 ADB 级权限授予本应用 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
     </application>
 </manifest>

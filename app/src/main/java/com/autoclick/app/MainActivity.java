@@ -31,6 +31,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.autoclick.app.engine.EngineManager;
 import com.autoclick.app.engine.adb.AdbEngine;
+import com.autoclick.app.engine.adb.shizuku.ShizukuUtil;
 import com.autoclick.app.model.ActionGroup;
 import com.autoclick.app.model.ClickAction;
 import com.autoclick.app.model.GroupStore;
@@ -106,6 +107,8 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
     private EditText adbHostEdit;
     private EditText adbPortEdit;
     private TextView adbKeyStateView;
+    private TextView txtShizukuState;
+    private com.google.android.material.button.MaterialButton btnShizukuRequest;
     private ClickAction pickingForAction;
 
     private final ClickerRuntime.Listener runtimeListener = this::refreshRuntimeUi;
@@ -134,6 +137,7 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
         Utils.adaptProfileToScreen(this, profile);
         bindViews();
         setupLaunchers();
+        setupShizukuPermissionListener();
         setupEngineToggle();
         setupSeekBars();
         setupSwitches();
@@ -197,6 +201,12 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
         adbHostEdit = null;
         adbPortEdit = null;
         adbKeyStateView = null;
+        txtShizukuState = null;
+        btnShizukuRequest = null;
+        try {
+            rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener);
+        } catch (Throwable ignored) {
+        }
         if (panel != null) panel.hide();
         super.onDestroy();
     }
@@ -252,6 +262,54 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
         notificationLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(), granted -> {
                 });
+    }
+
+    // ------------------------------------------------------------------ Shizuku 权限
+
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuPermissionListener =
+            (requestCode, grantResult) -> {
+                if (requestCode != ShizukuUtil.REQUEST_CODE) return;
+                boolean granted = grantResult == PackageManager.PERMISSION_GRANTED;
+                Utils.toast(this, granted
+                        ? getString(R.string.shizuku_granted)
+                        : getString(R.string.shizuku_denied));
+                refreshShizukuState();
+                refreshStatus();
+            };
+
+    private void setupShizukuPermissionListener() {
+        try {
+            rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuPermissionListener);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 刷新 ADB 对话框里的 Shizuku 授权状态。 */
+    private void refreshShizukuState() {
+        if (txtShizukuState == null || btnShizukuRequest == null) return;
+        AdbEngine adb = EngineManager.get(this).adb();
+        ShizukuUtil.State state = adb.getShizukuState();
+        switch (state) {
+            case READY:
+                txtShizukuState.setText(R.string.shizuku_state_ready);
+                txtShizukuState.setTextColor(ContextCompat.getColor(this, R.color.success));
+                btnShizukuRequest.setEnabled(false);
+                btnShizukuRequest.setText(R.string.shizuku_state_ready);
+                break;
+            case NO_PERMISSION:
+                txtShizukuState.setText(R.string.shizuku_state_running);
+                txtShizukuState.setTextColor(ContextCompat.getColor(this, R.color.warning));
+                btnShizukuRequest.setEnabled(true);
+                btnShizukuRequest.setText(R.string.btn_shizuku_request);
+                break;
+            case NOT_RUNNING:
+            default:
+                txtShizukuState.setText(R.string.shizuku_state_not_running);
+                txtShizukuState.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+                btnShizukuRequest.setEnabled(true);
+                btnShizukuRequest.setText(R.string.btn_shizuku_request);
+                break;
+        }
     }
 
     private void onPointEditorResult(ActivityResult result) {
@@ -613,9 +671,9 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
         }
 
         AdbEngine adb = em.adb();
-        boolean adbConnected = adb.isConnected();
+        boolean adbReady = adb.isConnected() || adb.isShizukuReady();
         txtAdbState.setText(adb.statusText(this));
-        tintDot(dotAdb, adbConnected ? R.color.success : R.color.danger);
+        tintDot(dotAdb, adbReady ? R.color.success : R.color.danger);
     }
 
     private void tintDot(View dot, int colorRes) {
@@ -706,6 +764,11 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
 
     private void updateAdbKeyState(AdbEngine adb) {
         if (adbKeyStateView == null) return;
+        if (adb.isShizukuReady()) {
+            adbKeyStateView.setText(R.string.shizuku_state_ready);
+            adbKeyStateView.setTextColor(ContextCompat.getColor(this, R.color.success));
+            return;
+        }
         if (adb.hasKey()) {
             adbKeyStateView.setText("adbkey 已导入 · " + adb.keyFingerprint());
             adbKeyStateView.setTextColor(ContextCompat.getColor(this, R.color.success));
@@ -746,10 +809,17 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
                     .checkRootAsync(() -> runOnUiThread(this::refreshStatus)));
             return;
         }
-        if (Profile.ENGINE_ADB.equals(profile.engineId) && !em.adb().isConnected()) {
-            Utils.toast(this, "ADB 尚未连接");
+        if (Profile.ENGINE_ADB.equals(profile.engineId)
+                && !em.adb().isConnected()
+                && !em.adb().isShizukuReady()) {
+            Utils.toast(this, "ADB 尚未连接（可授权 Shizuku 或连接 ADB）");
             showAdbDialog();
             return;
+        }
+        // Shizuku 通道是异步绑定的：启动前先在后台准备，避免首轮点击丢失
+        if (Profile.ENGINE_ADB.equals(profile.engineId) && em.adb().isShizukuReady()
+                && !em.adb().isShizukuChannelBound()) {
+            new Thread(() -> em.adb().prepareShizukuChannel(3000L), "shizuku-prepare").start();
         }
         if (Build.VERSION.SDK_INT >= 33
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -843,11 +913,20 @@ public class MainActivity extends AppCompatActivity implements FloatingPanel.Con
         adbHostEdit = view.findViewById(R.id.et_adb_host);
         adbPortEdit = view.findViewById(R.id.et_adb_port);
         adbKeyStateView = view.findViewById(R.id.txt_adb_key_state);
+        txtShizukuState = view.findViewById(R.id.txt_shizuku_state);
+        btnShizukuRequest = view.findViewById(R.id.btn_shizuku_request);
         adbHostEdit.setText(profile.adbHost);
         adbPortEdit.setText(String.valueOf(profile.adbPort));
 
         AdbEngine adb = EngineManager.get(this).adb();
         updateAdbKeyState(adb);
+        refreshShizukuState();
+
+        btnShizukuRequest.setOnClickListener(v -> {
+            if (!ShizukuUtil.requestPermission()) {
+                Utils.toast(this, getString(R.string.shizuku_state_not_running));
+            }
+        });
 
         view.findViewById(R.id.btn_import_key).setOnClickListener(v -> {
             try {

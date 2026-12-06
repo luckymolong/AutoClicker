@@ -130,4 +130,14 @@
     <string name="wireless_no_connect_port">请填写「无线调试」主页显示的连接端口</string>
     <string name="wireless_keep_awake">请保持手机屏幕常亮、与手机在同一 Wi-Fi，并关闭「USB 调试（安全设置）」类限制</string>
     <string name="wireless_adb_row">无线调试</string>
+    <string name="shizuku_section_title">Shizuku 授权（推荐，无需电脑）</string>
+    <string name="shizuku_state_unknown">检测中…</string>
+    <string name="shizuku_state_running">Shizuku 已运行，点击下方按钮授权</string>
+    <string name="shizuku_state_ready">Shizuku 已授权（ADB 级权限可用）</string>
+    <string name="shizuku_state_not_running">未检测到 Shizuku（需先安装并启动 Shizuku）</string>
+    <string name="btn_shizuku_request">申请 Shizuku 授权</string>
+    <string name="shizuku_granted">Shizuku 授权成功</string>
+    <string name="shizuku_denied">Shizuku 授权被拒绝</string>
+    <string name="shizuku_hint">先在手机安装并启动 Shizuku（可用无线调试配对码或 Root 启动），再点「申请 Shizuku 授权」。授权后即可用 ADB 引擎执行点击。</string>
+    <string name="shizuku_prepare_fail">Shizuku 通道建立失败：</string>
 </resources>
